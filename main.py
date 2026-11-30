@@ -24,6 +24,19 @@ Bot = Client(
 )
 
 
+MIME_EXTENSIONS = {
+    "audio/mpeg": ".mp3",
+    "audio/mp3": ".mp3",
+    "audio/flac": ".flac",
+    "audio/x-flac": ".flac",
+    "audio/mp4": ".m4a",
+    "audio/x-m4a": ".m4a",
+    "audio/ogg": ".ogg",
+    "audio/opus": ".opus",
+    "audio/x-wav": ".wav",
+    "audio/wav": ".wav",
+}
+
 START_TXT = """
 Hi {}, I am Auto Music Tagger Bot.
 I will remove all usernames in the music tags automatically, and append your own username to music if you defined it already.
@@ -51,8 +64,11 @@ async def start(bot, update):
    
 @Bot.on_message(filters.private & filters.audio)
 async def autotag(bot, m):
-    fname = m.audio.file_name
-    path = f"temp/{m.chat.id}_{m.id}.mp3"
+    fname = m.audio.file_name or "audio"
+    ext = get_extension(fname, m.audio.mime_type)
+    if not os.path.splitext(fname)[1]:
+        fname += ext
+    path = f"temp/{m.chat.id}_{m.id}{ext}"
     art_path = f"temp/{m.chat.id}_{m.id}.jpg"
     await m.download(path)
     music = load_file(path)
@@ -62,7 +78,7 @@ async def autotag(bot, m):
         image_data = artwork.value.data
         img = Image.open(io.BytesIO(image_data))
         img.convert("RGB").save(art_path)
-    except ValueError:
+    except Exception:
         artwork = None
   
     fname = get_cleaned_tags(fname)
@@ -113,6 +129,14 @@ async def autotag(bot, m):
         for p in (path, art_path):
             if os.path.exists(p):
                 os.remove(p)
+
+def get_extension(file_name, mime_type):
+    # keep the original extension so flac, m4a, ogg etc. are not saved as mp3
+    ext = os.path.splitext(file_name or "")[1].lower()
+    if ext and re.fullmatch(r"\.[a-z0-9]{1,5}", ext):
+        return ext
+    return MIME_EXTENSIONS.get((mime_type or "").lower(), ".mp3")
+
 
 def get_cleaned_tags(tag):
     if tag.__contains__("@") or tag.__contains__(".me/"):
