@@ -52,14 +52,16 @@ async def start(bot, update):
 @Bot.on_message(filters.private & filters.audio)
 async def autotag(bot, m):
     fname = m.audio.file_name
-    await m.download("temp/file.mp3")
-    music = load_file("temp/file.mp3")
+    path = f"temp/{m.chat.id}_{m.id}.mp3"
+    art_path = f"temp/{m.chat.id}_{m.id}.jpg"
+    await m.download(path)
+    music = load_file(path)
 
     try:
         artwork = music['artwork']
         image_data = artwork.value.data
         img = Image.open(io.BytesIO(image_data))
-        img.save("artwork.jpg")
+        img.convert("RGB").save(art_path)
     except ValueError:
         artwork = None
   
@@ -70,6 +72,7 @@ async def autotag(bot, m):
     genre = get_cleaned_tags(f"{music['genre']}")
     comment = get_cleaned_tags(f"{music['comment']}")
     lyrics = get_cleaned_tags(f"{music['lyrics']}")
+    t, a, al, g = title, artist, album, genre
     
     # remove old tags
     music.remove_tag('comment')
@@ -94,33 +97,26 @@ async def autotag(bot, m):
         caption = m.caption if m.caption else " "
 
     try:
-        if artwork is not None:
-            await bot.send_audio(
-                chat_id=m.chat.id,
-                file_name=fname,
-                performer=a,
-                title=t,
-                duration=m.audio.duration,
-                caption=caption,
-                thumb=open('artwork.jpg', 'rb'),
-                audio='temp/file.mp3'
-            )
-        elif artwork is None:
-            await bot.send_audio(
-                chat_id=m.chat.id,
-                file_name=fname,
-                performer=a,
-                title=t,
-                duration=m.audio.duration,
-                caption=caption,
-                audio='temp/file.mp3'
-            )
+        await bot.send_audio(
+            chat_id=m.chat.id,
+            file_name=fname,
+            performer=a,
+            title=t,
+            duration=m.audio.duration,
+            caption=caption,
+            thumb=art_path if artwork is not None else None,
+            audio=path
+        )
     except Exception as e:
         print(e)
+    finally:
+        for p in (path, art_path):
+            if os.path.exists(p):
+                os.remove(p)
 
 def get_cleaned_tags(tag):
     if tag.__contains__("@") or tag.__contains__(".me/"):
-        tag = re.sub(r'\S*[t|T].me\S*|\S*@\S*', '', tag).replace('  ', ' ')
+        tag = re.sub(r'\S*[tT]\.me\S*|\S*@\S*', '', tag).replace('  ', ' ')
     if tag.startswith(' '):
         tag = tag.split(' ', 1)[+1]
     return tag
